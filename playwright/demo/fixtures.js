@@ -4,14 +4,15 @@
  * and every console error, page error and app toast recorded in `appIssues`.
  */
 import { test as base, expect } from '@playwright/test';
-import { mintE2eToken } from './demo-admin.js';
+import { E2E_PROJECT, mintE2eToken } from './demo-admin.js';
 
 // Dev-server and demo-instance noise that says nothing about the app.
-const NOISE = [/Outdated Optimize Dep/, /dev-toolbar/, /\.vite\/deps/, /%cAstro/, /vapidKey/, /firebasestorage/, /Error al cargar los archivos/, /ERR_ABORTED/];
+const NOISE = [/Outdated Optimize Dep/, /dev-toolbar/, /\.vite\/deps/, /%cAstro/, /vapidKey/, /firebasestorage/, /Error al cargar los archivos/, /ERR_ABORTED/, /ERR_NETWORK_CHANGED/];
 // App modules, imported inside the page (served by the dev server).
 const MODULES = {
   config: '/firebase-config.js',
-  auth: 'https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js'
+  auth: 'https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js',
+  demo: '/js/services/demo-mode-service.js'
 };
 
 /** Runs in the page: log every toast so failed saves cannot pass silently. */
@@ -57,5 +58,18 @@ export const test = base.extend({
     await use(page);
   }
 });
+
+/**
+ * The demo instance blocks every save from the UI. Turn demo mode off in this tab and
+ * run the counter sync the app skips in demo mode, so new card ids do not collide.
+ */
+export async function enableEditing(page) {
+  await page.waitForFunction(() => typeof globalThis.syncProjectCounters === 'function');
+  await page.evaluate(async ({ projectId, modules }) => {
+    const { demoModeService } = await import(modules.demo);
+    demoModeService._config = { ...demoModeService._config, enabled: false };
+    await globalThis.syncProjectCounters(projectId);
+  }, { projectId: E2E_PROJECT, modules: MODULES });
+}
 
 export { expect } from '@playwright/test';
