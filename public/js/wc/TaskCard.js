@@ -23,6 +23,7 @@ import { stateTransitionService } from '../services/state-transition-service.js'
 import { TASK_SCHEMA } from '../schemas/card-field-schemas.js';
 import { generateTimestamp, extractDateTimeLocal } from '../utils/timestamp-utils.js';
 import { demoModeService } from '../services/demo-mode-service.js';
+import { iaAvailabilityService, iaActionTitle } from '../services/ia-availability-service.js';
 import './FirebaseStorageUploader.js';
 import 'https://cdn.jsdelivr.net/npm/@manufosela/loading-layer@2.0.1/+esm';
 
@@ -45,6 +46,7 @@ export class TaskCard extends AiUsageDisplayMixin(CommitsDisplayMixin(NotesManag
     return {
       ...super.properties,
       // TaskCard specific properties
+      _iaAvailable: { type: Boolean, state: true },
       acceptanceCriteria: { type: String },
       descriptionStructured: { type: Array },
       acceptanceCriteriaStructured: { type: Array },
@@ -685,6 +687,8 @@ this.canEditPermission = permissions.canEdit || false;
     super.connectedCallback();
     this.originalStatus = this.status;
     this._resolveSuperAdmin();
+    this._iaAvailable = iaAvailabilityService.isAvailable();
+    iaAvailabilityService.ensureInitialized().then((available) => { this._iaAvailable = available; });
 
     // Si la card se conecta como expandida, pedir permisos inmediatamente
     if (this.expanded) {
@@ -1580,8 +1584,9 @@ if (this.projectRepositories.length < 2) return '';
 
     // Generar acceptance criteria primero si no existe (con su propio loading)
     // Solo generar si los 3 campos de descripción estructurada están completos
+    // Without AI the task is saved as written; never block the save on an AI call.
     const hasAcceptance = this._hasAcceptanceCriteria();
-    if (!hasAcceptance && this._hasCompleteDescriptionStructured()) {
+    if (this._iaAvailable && !hasAcceptance && this._hasCompleteDescriptionStructured()) {
       const generated = await this._generateAcceptanceCriteriaWithIa({ force: false, usePayload: true });
       if (!generated) {
         this.isSaving = false;
@@ -1941,6 +1946,34 @@ if (this.projectRepositories.length < 2) return '';
    * Improve description with IA - optimizes existing description
    * Works with both legacy and structured descriptions
    */
+  _renderImproveIaButton() {
+    const busy = this._isConvertingDescription;
+    const disabled = busy || !this._iaAvailable;
+    const label = busy ? '⏳ Optimizando...' : '✨ Mejorar con IA';
+    return html`
+      <button
+        type="button"
+        class="improve-ia-button ${disabled ? 'disabled' : ''}"
+        @click=${this._improveDescriptionWithIa}
+        ?disabled=${disabled}
+        title=${iaActionTitle(this._iaAvailable, 'Optimizar descripción con IA')}
+      >${label}</button>`;
+  }
+
+  _renderConvertLegacyButton() {
+    if (!this.canEdit || !this._iaAvailable) return '';
+    const busy = this._isConvertingDescription;
+    return html`
+      <span
+        class="convert-ia-btn ${busy ? 'disabled' : ''}"
+        role="button"
+        tabindex="0"
+        @click=${this._convertLegacyDescription}
+        @keydown=${(e) => (e.key === 'Enter' || e.key === ' ') && this._convertLegacyDescription()}
+        title="Convertir a Como/Quiero/Para con IA"
+      >${busy ? '⏳' : 'IA'}</span>`;
+  }
+
   async _improveDescriptionWithIa() {
     if (this._isConvertingDescription) return;
 
@@ -2644,7 +2677,7 @@ this.isSuperAdmin = false;
           <div class="card-actions">
             ${this.attachment ? html`<span class="attachment-indicator" title="Tiene archivo adjunto">📎</span>` : ''}
             <button class="copy-link-button" title="Copiar enlace" @click=${this.copyCardUrl}>🔗</button>
-            ${this._projectHasIa() ? html`<button class="ia-link-button" title="Generar enlace IA (1 uso, 15 min)" @click=${(e) => { e.stopPropagation(); this._generateIaLink(); }}>🤖</button>` : ''}
+            ${this._projectHasIa() && this._iaAvailable ? html`<button class="ia-link-button" title="Generar enlace IA (1 uso, 15 min)" @click=${(e) => { e.stopPropagation(); this._generateIaLink(); }}>🤖</button>` : ''}
             ${this.canMoveToProject ? html`<button class="move-project-button" title="Mover a otro proyecto" @click=${(e) => { e.stopPropagation(); this._handleMoveToProject(e); }}>📦</button>` : ''}
             ${this.canDelete ? html`<button class="delete-button" @click=${this.showDeleteModal}>🗑️</button>` : ''}
           </div>
@@ -3086,29 +3119,12 @@ this.isSuperAdmin = false;
               @input=${this._handleBenefitChange}
               ?disabled=${!this.canEdit}
             />
-            ${this.canEdit ? html`
-              <button
-                type="button"
-                class="improve-ia-button ${this._isConvertingDescription ? 'disabled' : ''}"
-                @click=${this._improveDescriptionWithIa}
-                ?disabled=${this._isConvertingDescription}
-                title="Optimizar descripción con IA"
-              >${this._isConvertingDescription ? '⏳ Optimizando...' : '✨ Mejorar con IA'}</button>
-            ` : ''}
+            ${this.canEdit ? this._renderImproveIaButton() : ''}
             ${descriptionEntry.legacy && !hasStructuredFields ? html`
               <div class="legacy-description">
                 <label>
                   Descripción existente
-                  ${this.canEdit ? html`
-                    <span
-                      class="convert-ia-btn ${this._isConvertingDescription ? 'disabled' : ''}"
-                      role="button"
-                      tabindex="0"
-                      @click=${this._convertLegacyDescription}
-                      @keydown=${(e) => (e.key === 'Enter' || e.key === ' ') && this._convertLegacyDescription()}
-                      title="Convertir a Como/Quiero/Para con IA"
-                    >${this._isConvertingDescription ? '⏳' : 'IA'}</span>
-                  ` : ''}
+                  ${this._renderConvertLegacyButton()}
                 </label>
                 <textarea disabled>${descriptionEntry.legacy}</textarea>
               </div>
@@ -3147,7 +3163,7 @@ this.isSuperAdmin = false;
               </tbody>
             </table>
             <div class="scenario-actions">
-              <button class="secondary-button" type="button" @click=${this._showRegenerateAcceptanceModal} ?disabled=${!this.canEdit}>Regenerar con IA</button>
+              <button class="secondary-button" type="button" @click=${this._showRegenerateAcceptanceModal} ?disabled=${!this.canEdit || !this._iaAvailable} title=${iaActionTitle(this._iaAvailable, 'Regenerar criterios con IA')}>Regenerar con IA</button>
               <button class="secondary-button" type="button" @click=${() => this._openScenarioModal(null)} ?disabled=${!this.canEdit}>+ Añadir escenario</button>
             </div>
           </div>
@@ -3251,7 +3267,7 @@ return html`<div class="no-related-tasks">No hay tareas relacionadas</div>`;
           ${this.canDelete ? html`
             <span class="icon-btn" role="button" title="Eliminar" @click=${(e) => { e.stopPropagation(); this.showDeleteModal(); }}>🗑️</span>
           ` : ''}
-          ${this._projectHasIa() && this._isNotDone() ? html`
+          ${this._projectHasIa() && this._iaAvailable && this._isNotDone() ? html`
             <span class="icon-btn" role="button" title="Generar enlace IA (1 uso, 15 min)" @click=${(e) => { e.stopPropagation(); this._generateIaLink(); }}>🤖</span>
           ` : ''}
         </div>
