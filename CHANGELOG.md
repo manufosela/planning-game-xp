@@ -5,6 +5,29 @@ Auto-generated from git commits on each build.
 
 ## [Unreleased]
 
+### Added
+
+- Paginate list_cards with offset, limit and fields
+
+### Fixed
+
+- Seed and check the /data lists every instance needs (PLN-BUG-0132)
+- Disable ai actions when the instance has no ai configured (PLN-BUG-0131)
+- Version firestore rules so allowed users can create cards from the ui (PLN-BUG-0130)
+
+### Documentation
+
+- Fix bugpriorityList seed path in new instance wizard
+
+### Other
+
+- Track a real sonar layout instead of a dangling symlink (PLN-TSK-0370)
+- Apply non-breaking audit fixes for cross-spawn and ws (PLN-TSK-0369)
+- Bump to 1.27.0 (list_cards pagination)
+- Apply non-breaking audit fixes and allowlist vitest glob deps
+
+## [1.201.1] - 2026-10-18
+
 ### Fixed
 
 - Let SuperAdmin validate any card in clean view
