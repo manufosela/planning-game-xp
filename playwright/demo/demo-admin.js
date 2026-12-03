@@ -62,6 +62,12 @@ export function mintE2eToken() {
   return initAdmin().auth().createCustomToken(E2E_USER.uid);
 }
 
+/** @returns {Promise<object|null>} the e2e project card with that title, read from the database */
+export async function findE2eCard(title) {
+  const sections = (await initAdmin().database().ref(`/cards/${E2E_PROJECT}`).once('value')).val() ?? {};
+  return Object.values(sections).flatMap((cards) => Object.values(cards ?? {})).find((card) => card?.title === title) ?? null;
+}
+
 /** Delete every card of the e2e project whose title starts with the e2e prefix. */
 export async function deleteE2eCards() {
   const db = initAdmin().database();
