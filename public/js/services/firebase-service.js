@@ -11,6 +11,7 @@ import { normalizeProjectPeople } from '../utils/project-people-utils.js';
 import { APP_CONSTANTS } from '../constants/app-constants.js';
 import { CARD_SCHEMAS } from '../schemas/card-field-schemas.js';
 import { demoModeService } from './demo-mode-service.js';
+import { findMissingInstanceLists, missingInstanceListsMessage } from '../constants/required-instance-lists.js';
 
 const normalizeEmail = (email) => (email || '').toString().trim().toLowerCase();
 const legacyEncodeEmail = (email) => normalizeEmail(email).replace(/[@.#$\[\]\/]/g, '_');
@@ -2033,6 +2034,15 @@ return {};
     window.globalBugPriorityList = Object.entries(bugPriorityObj)
       .sort((a, b) => a[1] - b[1])
       .map(entry => entry[0]);
+
+    // An instance without the required lists shows empty selects (PLN-BUG-0132): say so once.
+    get(ref(database, '/data/statusList')).then((statusSnap) => {
+      const missing = findMissingInstanceLists({ statusList: statusSnap.val(), bugpriorityList: bugPriorityObj });
+      if (missing.length === 0) return;
+      const message = missingInstanceListsMessage(missing);
+      console.error(`[FirebaseService] ${message}`);
+      document.dispatchEvent(new CustomEvent('show-slide-notification', { detail: { options: { message, type: 'error' } } }));
+    }).catch((error) => console.error('[FirebaseService] Could not check required lists:', error));
 
     // User directory loaded in background — populates globalRelEmailUser when ready
     userDirectoryService.load().then(directoryResult => {
