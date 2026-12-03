@@ -206,18 +206,13 @@ Semillas mínimas:
 - `/data/appAdmins/<encodedEmail>` = `true` (⚠️ encodedEmail correcto: `@` → `|`, `.` → `!`, `#` → `-`. Ejemplo: `manufosela@tribbuapp.com` → `manufosela|tribbuapp!com`. NO usar `_` como separador — es lo que hace la función legacy `encodeEmailForFirebase` en `public/js/utils/email-sanitizer.js` y es lo que el frontend espera al leer)
 - `/data/allowedUsers/<encodedEmail>` = `true`
 - `/users/<encodedEmail>` = `{ name, email, developerId: 'dev_001', stakeholderId: 'stk_001', createdAt, createdBy }`
-- **`/data/statusList/task-card`** y **`/data/statusList/bug-card`** — se copian tal cual desde otra instancia (canónica: manufosela). Sin estos, el select de estado en task/bug cards aparece vacío y no se puede editar. Ejemplo de contenido: `{ "To Do": 0, "In Progress": 1, "To Validate": 2, "Blocked": 3, "Done&Validated": 4 }` para tasks; equivalente con `Created, Assigned, Fixed, Verified, Closed, ...` para bugs.
-- **`/data/bugpriorityList`** (todo en minúsculas salvo la `L`) — se copia igual desde manufosela. Obligatorio: sin él el select de prioridad del bug sale vacío y no se puede crear ningún bug (PLN-BUG-0129).
+- **`/data/statusList/task-card`**, **`/data/statusList/bug-card`** y **`/data/bugpriorityList`** — obligatorios. Sin ellos los selects de estado de task/bug y de prioridad de bug salen vacíos y no se pueden crear bugs (PLN-BUG-0129, PLN-BUG-0132). Los valores canónicos están en `public/js/constants/required-instance-lists.js`; la app avisa al arrancar si falta alguno.
 
-Comando one-liner para copiar las listas desde manufosela a la nueva instancia (Node + firebase-admin):
+Para sembrarlos (solo escribe los que falten, nunca pisa los existentes):
 
-```js
-const paths = ['/data/statusList/task-card', '/data/statusList/bug-card', '/data/bugpriorityList'];
-for (const p of paths) {
-  const val = (await manufoselaDb.ref(p).once('value')).val();
-  if (!val) throw new Error(`${p} is empty in manufosela: nothing to copy`);
-  await newInstanceDb.ref(p).set(val);
-}
+```bash
+node scripts/seed-instance-lists.js <nombre>           # informa de lo que falta
+node scripts/seed-instance-lists.js <nombre> --apply   # lo escribe
 ```
 
 Al hacer login por primera vez, las Cloud Functions se encargan del resto automáticamente:
