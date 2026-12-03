@@ -39,6 +39,7 @@ const LAST_INSTANCE_FILE = path.join(ROOT_DIR, '.last-instance');
  *   - database.emulator.rules
  *   - firestore.emulator.rules
  *   - firestore.rules.dev
+ *   - firestore.rules.prod (Firestore rules deployed to every instance)
  *   - storage.emulator.rules
  *   - firestore.indexes.json
  *   - database.rules.example.json
@@ -54,7 +55,6 @@ const INSTANCE_FILES = [
   { src: '.firebaserc', dest: '.firebaserc', required: true, desc: 'Firebase project config' },
   { src: 'database.rules.json', dest: 'database.rules.json', required: true, desc: 'RTDB rules (production)' },
   { src: 'database.test.rules.json', dest: 'database.test.rules.json', required: false, desc: 'RTDB rules (tests)' },
-  { src: 'firestore.rules', dest: 'firestore.rules', required: false, desc: 'Firestore rules' },
   { src: 'storage.rules', dest: 'storage.rules', required: true, desc: 'Storage rules' },
   { src: 'serviceAccountKey.json', dest: 'serviceAccountKey.json', required: false, desc: 'Service account key' },
   { src: 'sonar-project.properties', dest: 'sonar-project.properties', required: false, desc: 'SonarQube config' },

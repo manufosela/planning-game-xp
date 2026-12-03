@@ -14,7 +14,7 @@
 #
 # For functions deploy, each instance in planning-game-instances/:
 #   1. Activates the instance
-#   2. Deploys Cloud Functions
+#   2. Deploys Cloud Functions and the shared Firestore rules (firestore.rules.prod)
 #
 # After completion, restores the last active instance.
 # Deploy output per instance saved to /tmp/deploy-all-<instance>.log
@@ -230,8 +230,8 @@ for INSTANCE in $INSTANCES; do
   # 3. Deploy functions
   if [ "$DEPLOY_FUNCTIONS" = true ]; then
     STEP_START=$(date +%s)
-    log "Deploying Cloud Functions..."
-    if firebase deploy --only=functions >> "$LOGFILE" 2>&1; then
+    log "Deploying Cloud Functions and Firestore rules..."
+    if firebase deploy --only=functions,firestore:rules >> "$LOGFILE" 2>&1; then
       STEP_END=$(date +%s)
       STEP_DURATION=$((STEP_END - STEP_START))
       log "Functions OK (${STEP_DURATION}s)"
