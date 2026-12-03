@@ -21,6 +21,7 @@ import { generateTimestamp, extractDateTimeLocal } from '../utils/timestamp-util
 import { getAutoBugDates } from '../utils/bug-status-dates.js';
 import { getMissingBugFields } from '../utils/bug-status-rules.js';
 import { demoModeService } from '../services/demo-mode-service.js';
+import { iaAvailabilityService, iaActionTitle } from '../services/ia-availability-service.js';
 import './FirebaseStorageUploader.js';
 
 export class BugCard extends AiUsageDisplayMixin(CommitsDisplayMixin(NotesManagerMixin(BaseCard))) {
@@ -1454,7 +1455,7 @@ if (this.userAuthorizedEmails.includes(this.userEmail)) {
               </tbody>
             </table>
             <div class="scenario-actions">
-              <button class="secondary-button" type="button" @click=${this._showRegenerateAcceptanceModal} ?disabled=${!this.canEdit}>Regenerar con IA</button>
+              <button class="secondary-button" type="button" @click=${this._showRegenerateAcceptanceModal} ?disabled=${!this.canEdit || !this.iaEnabled} title=${iaActionTitle(this.iaEnabled, 'Regenerar criterios con IA')}>Regenerar con IA</button>
               <button class="secondary-button" type="button" @click=${() => this._openScenarioModal(null)} ?disabled=${!this.canEdit}>+ Añadir escenario</button>
             </div>
           </div>` : ''}
@@ -2121,8 +2122,12 @@ this.attachment = '';
     }
 
     try {
-      const projectSnap = await get(ref(database, `/projects/${this.projectId}`));
-      this.iaEnabled = projectSnap.exists() && projectSnap.val().iaEnabled === true;
+      // AI must be enabled for the project AND available on this instance (PLN-BUG-0131).
+      const [projectSnap, iaAvailable] = await Promise.all([
+        get(ref(database, `/projects/${this.projectId}`)),
+        iaAvailabilityService.ensureInitialized()
+      ]);
+      this.iaEnabled = iaAvailable && projectSnap.exists() && projectSnap.val().iaEnabled === true;
     } catch (error) {
       this.iaEnabled = false;
     }

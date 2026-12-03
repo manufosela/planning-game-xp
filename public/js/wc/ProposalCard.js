@@ -11,12 +11,14 @@ import { APP_CONSTANTS } from '../constants/app-constants.js';
 import { openScenarioModal } from '../utils/scenario-modal.js';
 import { PROPOSAL_SCHEMA } from '../schemas/card-field-schemas.js';
 import { demoModeService } from '../services/demo-mode-service.js';
+import { iaAvailabilityService, iaActionTitle } from '../services/ia-availability-service.js';
 
 export class ProposalCard extends BaseCard {
   static get properties() {
     return {
       ...super.properties,
       // ProposalCard specific properties
+      _iaAvailable: { type: Boolean, state: true },
       title: { type: String },
       description: { type: String },
       notes: { type: String },
@@ -121,6 +123,8 @@ export class ProposalCard extends BaseCard {
   connectedCallback() {
     super.connectedCallback();
     this._resolveSuperAdmin();
+    this._iaAvailable = iaAvailabilityService.isAvailable();
+    iaAvailabilityService.ensureInitialized().then((available) => { this._iaAvailable = available; });
     this._loadDevelopersFromDirectory();
     this._loadStakeholdersFromDirectory();
 
@@ -614,15 +618,7 @@ const developerValue = developerOptions.find(opt => opt.value === this.developer
                 aria-label="Para"
                 ?disabled=${!this.isEditable}>
             </div>
-            ${this._needsDescriptionConversion() && this.isEditable ? html`
-              <button
-                type="button"
-                class="improve-ia-button ${this._isConvertingDescription ? 'disabled' : ''}"
-                @click=${this._convertLegacyDescription}
-                ?disabled=${this._isConvertingDescription}
-                title="Convertir descripción legacy a formato Como/Quiero/Para"
-              >${this._isConvertingDescription ? '⏳ Convirtiendo...' : '✨ Mejorar con IA'}</button>
-            ` : ''}
+            ${this._renderImproveIaButton()}
           </div>` : ''}
         ${this.activeTab === 'acceptanceCriteria' ? html`
           <div class="scenario-table-wrapper">
@@ -654,7 +650,7 @@ const developerValue = developerOptions.find(opt => opt.value === this.developer
               </tbody>
             </table>
             <div class="scenario-actions">
-              <button class="secondary-button" type="button" @click=${this._showRegenerateAcceptanceModal} ?disabled=${!this.isEditable}>Regenerar con IA</button>
+              <button class="secondary-button" type="button" @click=${this._showRegenerateAcceptanceModal} ?disabled=${!this.isEditable || !this._iaAvailable} title=${iaActionTitle(this._iaAvailable, 'Regenerar criterios con IA')}>Regenerar con IA</button>
               <button class="secondary-button" type="button" @click=${() => this._openScenarioModal(null)} ?disabled=${!this.isEditable}>+ Añadir escenario</button>
             </div>
           </div>` : ''}
@@ -1069,6 +1065,20 @@ return;
   /**
    * Convert legacy description to user story format using AI
    */
+  _renderImproveIaButton() {
+    if (!this._needsDescriptionConversion() || !this.isEditable || !this._iaAvailable) return '';
+    const busy = this._isConvertingDescription;
+    const label = busy ? '⏳ Convirtiendo...' : '✨ Mejorar con IA';
+    return html`
+      <button
+        type="button"
+        class="improve-ia-button ${busy ? 'disabled' : ''}"
+        @click=${this._convertLegacyDescription}
+        ?disabled=${busy}
+        title="Convertir descripción legacy a formato Como/Quiero/Para"
+      >${label}</button>`;
+  }
+
   async _convertLegacyDescription() {
     // Prevent multiple clicks
     if (this._isConvertingDescription) return;
@@ -1124,8 +1134,8 @@ return;
     const loadingLayer = this._showConversionLoading();
 
     try {
-      // Generar acceptance tests con IA antes de crear la tarea
-      const iaResult = await this._generateAcceptanceTestsWithIa();
+      // Generar acceptance tests con IA antes de crear la tarea (solo si hay IA)
+      const iaResult = this._iaAvailable ? await this._generateAcceptanceTestsWithIa() : null;
 
       const taskData = {
         // Datos que se mantienen de la propuesta

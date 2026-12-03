@@ -49,6 +49,7 @@ const { handleParseDocumentForCards } = require('./handlers/ia-document-parser')
 const { handleGenerateDevPlan } = require('./handlers/ia-dev-plan');
 const { handleConvertDescriptionToUserStory } = require('./handlers/ia-user-story');
 const { handleGetProjectEpics } = require('./handlers/ia-epics-api');
+const { handleGetIaStatus } = require('./handlers/ia-status');
 const { handlePublicProjectCards, handleValidatePublicToken } = require('./handlers/public-project-cards');
 const { handlePublicAppVersions } = require('./handlers/public-app-versions');
 
@@ -345,6 +346,17 @@ function getIaApiKey() {
 function isIaEnabled() {
   return (IA_GLOBAL_ENABLE.value() || '').toString().trim().toLowerCase() !== 'false';
 }
+
+/**
+ * Tell the client whether AI can be used, so it disables AI actions otherwise.
+ * Deployed in DEMO_MODE too: there the AI functions do not exist, so it is never available.
+ */
+exports.getIaStatus = onCall({
+  region: "europe-west1",
+  secrets: DEMO_MODE ? [] : [IA_API_KEY, IA_GLOBAL_ENABLE]
+}, (request) => handleGetIaStatus(request, DEMO_MODE
+  ? { iaEnabled: false, apiKey: undefined }
+  : { iaEnabled: isIaEnabled(), apiKey: IA_API_KEY.value() }));
 
 // ============================================================================
 // IA + API functions — skipped in DEMO_MODE (no secrets available)
